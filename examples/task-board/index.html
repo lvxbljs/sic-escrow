@@ -41,12 +41,12 @@
       font-size: 0.75rem; padding: 2px 8px; border-radius: 12px;
       font-weight: 600; text-transform: uppercase; border: 1px solid currentColor;
     }
-    .st-0 { color: var(--green); }
-    .st-1 { color: var(--accent); }
-    .st-2 { color: var(--yellow); }
-    .st-3 { color: var(--purple); }
+    .st-1 { color: var(--green); }
+    .st-2 { color: var(--accent); }
+    .st-3 { color: var(--yellow); }
     .st-4 { color: var(--red); }
-    .st-5, .st-6 { color: var(--muted); }
+    .st-5 { color: var(--purple); }
+    .st-0, .st-6, .st-7, .st-8 { color: var(--muted); }
     .amount { font-size: 1.3rem; font-weight: bold; color: var(--green); }
     .row { font-size: 0.82rem; color: var(--muted); word-break: break-all; }
     .row span { color: var(--text); }
@@ -68,13 +68,14 @@
 
   <div class="controls" id="filters">
     <button class="active" data-status="ALL">All</button>
-    <button data-status="0">Open</button>
-    <button data-status="1">Assigned</button>
-    <button data-status="2">Submitted</button>
-    <button data-status="3">Accepted</button>
+    <button data-status="1">Open</button>
+    <button data-status="2">Assigned</button>
+    <button data-status="3">Submitted</button>
     <button data-status="4">Disputed</button>
-    <button data-status="5">Refunded</button>
-    <button data-status="6">Cancelled</button>
+    <button data-status="5">Accepted</button>
+    <button data-status="6">Refunded</button>
+    <button data-status="7">Resolved</button>
+    <button data-status="8">Cancelled</button>
   </div>
 
   <div id="status-bar">Connecting to Base Mainnet RPC...</div>
@@ -89,7 +90,7 @@
     "https://publicnode.com",
     "https://1rpc.io"
   ];
-  const STATUS_NAMES = ["Open", "Assigned", "Submitted", "Accepted", "Disputed", "Refunded", "Cancelled"];
+  const STATUS_NAMES = ["None", "Open", "Assigned", "Submitted", "Disputed", "Accepted", "Refunded", "Resolved", "Cancelled"];
   const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
   const ZERO_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -184,7 +185,7 @@
           <span class="task-id">Task #${t.id}</span>
           <span class="badge st-${t.status}">${STATUS_NAMES[t.status] || "Unknown"}</span>
         </div>
-        <div class="amount">${t.amountUsdc} USDC</div>
+        <div class="amount">${t.amountUsdc} USDC${t.status >= 5 ? " <small style=\"font-size:0.75rem;color:var(--muted)\">(zeroed on close)</small>" : ""}</div>
         <div class="row">Poster: <a href="https://basescan.org/address/${t.poster}" target="_blank">${shortAddr(t.poster)}</a></div>
         <div class="row">Worker: ${t.worker === ZERO_ADDR ? "<span>Unassigned</span>" : `<a href="https://basescan.org/address/${t.worker}" target="_blank">${shortAddr(t.worker)}</a>`}</div>
         <div class="row">Deadline: <span>${fmtDate(t.deadline)}</span></div>
