@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIC Escrow — Base Mainnet Task Board</title>
+  <style>
+    :root {
+      --bg: #0d1117; --card: #161b22; --border: #30363d;
+      --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+      --green: #3fb950; --yellow: #d29922; --red: #f85149; --purple: #bc8cff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+      background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 16px; border-bottom: 1px solid var(--border);
+      padding-bottom: 16px; margin-bottom: 20px;
+    }
+    h1 { font-size: 1.4rem; }
+    .meta { font-size: 0.85rem; color: var(--muted); }
+    .meta a { color: var(--accent); text-decoration: none; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    button {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+    }
+    button.active, button:hover { border-color: var(--accent); color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: center; }
+    .task-id { font-weight: bold; font-size: 1.05rem; }
+    .badge {
+      font-size: 0.75rem; padding: 2px 8px; border-radius: 12px;
+      font-weight: 600; text-transform: uppercase; border: 1px solid currentColor;
+    }
+    .st-0 { color: var(--green); }
+    .st-1 { color: var(--accent); }
+    .st-2 { color: var(--yellow); }
+    .st-3 { color: var(--purple); }
+    .st-4 { color: var(--red); }
+    .st-5, .st-6 { color: var(--muted); }
+    .amount { font-size: 1.3rem; font-weight: bold; color: var(--green); }
+    .row { font-size: 0.82rem; color: var(--muted); word-break: break-all; }
+    .row span { color: var(--text); }
+    .row a { color: var(--accent); text-decoration: none; }
+    #status-bar { font-size: 0.85rem; color: var(--muted); margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>SIC Escrow Task Board (Read-Only)</h1>
+      <div class="meta">
+        Contract: <a href="https://basescan.org" target="_blank">0x6a156bb17046cb941b79ac7691b242163f98a472</a> (Base Mainnet)
+      </div>
+    </div>
+    <button id="refresh-btn">Refresh Live Data</button>
+  </header>
+
+  <div class="controls" id="filters">
+    <button class="active" data-status="ALL">All</button>
+    <button data-status="0">Open</button>
+    <button data-status="1">Assigned</button>
+    <button data-status="2">Submitted</button>
+    <button data-status="3">Accepted</button>
+    <button data-status="4">Disputed</button>
+    <button data-status="5">Refunded</button>
+    <button data-status="6">Cancelled</button>
+  </div>
+
+  <div id="status-bar">Connecting to Base Mainnet RPC...</div>
+  <div class="grid" id="board"></div>
+</div>
+<script>
+(function () {
+  const ESCROW = "0x6a156bb17046cb941b79ac7691b242163f98a472";
+  const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11";
+  const RPCS = [
+    "https://base.org",
+    "https://publicnode.com",
+    "https://1rpc.io"
+  ];
+  const STATUS_NAMES = ["Open", "Assigned", "Submitted", "Accepted", "Disputed", "Refunded", "Cancelled"];
+  const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
+  const ZERO_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000";
+
+  const SEL_NEXT_TASK_ID = "0x168d9b8f";
+  const SEL_GET_TASK = "0x1d65e77e";
+  const SEL_AGGREGATE3 = "0x82ad56cb";
+
+  let allTasks = [];
+  let activeFilter = "ALL";
+
+  const pad32 = (hex) => hex.replace(/^0x/, "").padStart(64, "0");
+  const shortAddr = (a) => a === ZERO_ADDR ? "None" : `${a.slice(0, 6)}...${a.slice(-4)}`;
+  const fmtDate = (ts) => ts === 0 ? "—" : new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+  async function rpcCall(to, data) {
+    let lastErr;
+    for (const url of RPCS) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to, data }, "latest"] })
+        });
+        const json = await res.json();
+        if (json.result && json.result !== "0x") return json.result;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error("All Base RPC endpoints failed");
+  }
+
+  function encodeAggregate3(calls) {
+    const count = calls.length;
+    let head = pad32("20") + pad32(count.toString(16));
+    let body = "";
+    const perTupleBytes = 6 * 32;
+    for (let i = 0; i < count; i++) {
+      head += pad32((count * 32 + i * perTupleBytes).toString(16));
+      const c = calls[i];
+      const rawBytes = c.callData.replace(/^0x/, "");
+      const byteLen = rawBytes.length / 2;
+      body += pad32(c.target) + pad32("1") + pad32("60") + pad32(byteLen.toString(16)) + rawBytes.padEnd(128, "0");
+    }
+    return SEL_AGGREGATE3 + head + body;
+  }
+
+  function decodeAggregate3(hex) {
+    const clean = hex.replace(/^0x/, "");
+    const word = (idx) => clean.slice(idx * 64, (idx + 1) * 64);
+    const arrOffset = parseInt(word(0), 16) / 32;
+    const count = parseInt(word(arrOffset), 16);
+    const results = [];
+    for (let i = 0; i < count; i++) {
+      const relOffset = parseInt(word(arrOffset + 1 + i), 16) / 32;
+      const tupStart = arrOffset + 1 + relOffset;
+      const success = parseInt(word(tupStart), 16) === 1;
+      const bytesRel = parseInt(word(tupStart + 1), 16) / 32;
+      const bytesStart = tupStart + bytesRel;
+      const byteLen = parseInt(word(bytesStart), 16);
+      const dataHex = "0x" + clean.slice((bytesStart + 1) * 64, (bytesStart + 1) * 64 + byteLen * 2);
+      results.push({ success, returnData: dataHex });
+    }
+    return results;
+  }
+  function decodeTask(id, hex) {
+    const clean = hex.replace(/^0x/, "");
+    const w = (i) => clean.slice(i * 64, (i + 1) * 64);
+    return {
+      id,
+      poster: "0x" + w(0).slice(24),
+      worker: "0x" + w(1).slice(24),
+      amountUsdc: (Number(BigInt("0x" + w(2))) / 1e6).toFixed(2),
+      deadline: Number(BigInt("0x" + w(3))),
+      postedAt: Number(BigInt("0x" + w(4))),
+      submittedAt: Number(BigInt("0x" + w(5))),
+      feeBps: Number(BigInt("0x" + w(6))),
+      status: Number(BigInt("0x" + w(7))),
+      specHash: "0x" + w(8),
+      resultHash: "0x" + w(9),
+      disputeReasonHash: "0x" + w(10)
+    };
+  }
+
+  function render() {
+    const board = document.getElementById("board");
+    const filtered = activeFilter === "ALL"
+      ? allTasks
+      : allTasks.filter((t) => String(t.status) === activeFilter);
+
+    board.innerHTML = filtered.map((t) => `
+      <div class="card">
+        <div class="card-top">
+          <span class="task-id">Task #${t.id}</span>
+          <span class="badge st-${t.status}">${STATUS_NAMES[t.status] || "Unknown"}</span>
+        </div>
+        <div class="amount">${t.amountUsdc} USDC</div>
+        <div class="row">Poster: <a href="https://basescan.org{t.poster}" target="_blank">${shortAddr(t.poster)}</a></div>
+        <div class="row">Worker: ${t.worker === ZERO_ADDR ? "<span>Unassigned</span>" : `<a href="https://basescan.org{t.worker}" target="_blank">${shortAddr(t.worker)}</a>`}</div>
+        <div class="row">Deadline: <span>${fmtDate(t.deadline)}</span></div>
+        <div class="row">Fee Snapshot: <span>${(t.feeBps / 100).toFixed(2)}% (${t.feeBps} bps)</span></div>
+        <div class="row">Spec Hash: <span>${t.specHash.slice(0, 14)}...</span></div>
+        ${t.resultHash !== ZERO_HASH ? `<div class="row">Result Hash: <span>${t.resultHash.slice(0, 14)}...</span></div>` : ""}
+      </div>
+    `).join("");
+  }
+
+  async function loadTasks() {
+    const statusBar = document.getElementById("status-bar");
+    try {
+      statusBar.textContent = "Fetching task count from Base Mainnet...";
+      const nextHex = await rpcCall(ESCROW, SEL_NEXT_TASK_ID);
+      const nextId = Number(BigInt(nextHex));
+      if (nextId <= 1) {
+        statusBar.textContent = "No tasks found on-chain.";
+        return;
+      }
+
+      const calls = [];
+      for (let id = 1; id < nextId; id++) {
+        calls.push({ target: ESCROW, callData: SEL_GET_TASK + pad32(id.toString(16)) });
+      }
+
+      statusBar.textContent = `Batch-loading ${calls.length} tasks via Multicall3...`;
+      const mcRes = await rpcCall(MULTICALL3, encodeAggregate3(calls));
+      const decoded = decodeAggregate3(mcRes);
+
+      allTasks = decoded
+        .map((r, idx) => (r.success && r.returnData.length >= 706 ? decodeTask(idx + 1, r.returnData) : null))
+        .filter(Boolean)
+        .reverse();
+
+      statusBar.textContent = `Loaded ${allTasks.length} tasks live from Base Mainnet.`;
+      render();
+    } catch (err) {
+      statusBar.textContent = `Error loading tasks: ${err.message}`;
+    }
+  }
+
+  document.getElementById("filters").addEventListener("click", (e) => {
+    if (e.target.tagName !== "BUTTON") return;
+    document.querySelectorAll("#filters button").forEach((b) => b.classList.remove("active"));
+    e.target.classList.add("active");
+    activeFilter = e.target.dataset.status;
+    render();
+  });
+
+  document.getElementById("refresh-btn").addEventListener("click", loadTasks);
+  loadTasks();
+})();
+</script>
+</body>
+</html>
