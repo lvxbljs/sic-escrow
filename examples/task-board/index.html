@@ -185,8 +185,8 @@
           <span class="badge st-${t.status}">${STATUS_NAMES[t.status] || "Unknown"}</span>
         </div>
         <div class="amount">${t.amountUsdc} USDC</div>
-        <div class="row">Poster: <a href="https://basescan.org{t.poster}" target="_blank">${shortAddr(t.poster)}</a></div>
-        <div class="row">Worker: ${t.worker === ZERO_ADDR ? "<span>Unassigned</span>" : `<a href="https://basescan.org{t.worker}" target="_blank">${shortAddr(t.worker)}</a>`}</div>
+        <div class="row">Poster: <a href="https://basescan.org/address/${t.poster}" target="_blank">${shortAddr(t.poster)}</a></div>
+        <div class="row">Worker: ${t.worker === ZERO_ADDR ? "<span>Unassigned</span>" : `<a href="https://basescan.org/address/${t.worker}" target="_blank">${shortAddr(t.worker)}</a>`}</div>
         <div class="row">Deadline: <span>${fmtDate(t.deadline)}</span></div>
         <div class="row">Fee Snapshot: <span>${(t.feeBps / 100).toFixed(2)}% (${t.feeBps} bps)</span></div>
         <div class="row">Spec Hash: <span>${t.specHash.slice(0, 14)}...</span></div>
